@@ -1,20 +1,51 @@
 name: Expiration du lien
-# Remplace le site par une page "lien expire", puis passe le depot en prive si le secret ADMIN_TOKEN existe
-# (un depot prive sur un compte gratuit n'a plus de GitHub Pages). Une tache planifiee peut partir avec quelques minutes de retard ;
-# les pages se masquent de toute facon d'elles-memes a l'heure prevue (expire.js).
+# Une execution demarre en avance (tache programmee), verifie l'heure chaque minute,
+# puis a l'echeance remplace le site par une page "lien expire" et passe le depot en prive.
+# Les executions suivantes attendent leur tour et s'arretent si le depot est deja prive.
 on:
   schedule:
-    - cron: "2 16 15 12 *"
+    - cron: "0 0 1 1 *"
   workflow_dispatch:
+    inputs:
+      echeance:
+        description: "Echeance UTC (ex. 2026-12-16T13:00:00Z), vide = valeur par defaut"
+        required: false
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: expiration
+  cancel-in-progress: false
+env:
+  ECHEANCE: ${{ inputs.echeance || '2026-12-16T13:00:00Z' }}
 jobs:
+  attente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      public: ${{ steps.v.outputs.public }}
+    steps:
+      - name: Attendre l'echeance (verification chaque minute)
+        run: |
+          dl=$(date -u -d "$ECHEANCE" +%s)
+          while :; do
+            now=$(date -u +%s); left=$((dl-now))
+            [ $left -le 0 ] && break
+            echo "$(date -u +%H:%M:%S) UTC, encore $left s"
+            sleep $(( left < 60 ? left : 60 ))
+          done
+          echo "Echeance atteinte a $(date -u +%H:%M:%S) UTC"
+      - id: v
+        env:
+          GH_TOKEN: ${{ secrets.REVISION_BAYES || github.token }}
+        run: |
+          v=$(gh repo view "$GITHUB_REPOSITORY" --json visibility -q .visibility || echo PUBLIC)
+          echo "visibilite: $v"
+          if [ "$v" = "PUBLIC" ]; then echo "public=true" >> "$GITHUB_OUTPUT"; else echo "public=false" >> "$GITHUB_OUTPUT"; fi
   expire:
+    needs: attente
+    if: ${{ needs.attente.outputs.public == 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -23,7 +54,7 @@ jobs:
       - run: |
           mkdir out
           printf '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Lien expire</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f0c;color:#ecefe6;font:16px system-ui"><p>Ce lien de revision a expire.</p>' > out/index.html
-          cp out/index.html out/404.html
+          for f in index cours bayes45 404; do cp out/index.html out/$f.html; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -31,14 +62,14 @@ jobs:
       - id: d
         uses: actions/deploy-pages@v4
   prive:
-    needs: expire
-    if: ${{ always() }}
+    needs: [attente, expire]
+    if: ${{ always() && needs.attente.outputs.public == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Passer le depot en prive
         env:
-          GH_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GH_TOKEN: ${{ secrets.REVISION_BAYES }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then echo "Pas de secret ADMIN_TOKEN : depot laisse public."; exit 0; fi
+          if [ -z "$GH_TOKEN" ]; then echo "Pas de secret REVISION_BAYES : depot laisse public."; exit 0; fi
           gh repo edit "$GITHUB_REPOSITORY" --visibility private --accept-visibility-change-consequences
           gh repo view "$GITHUB_REPOSITORY" --json visibility
