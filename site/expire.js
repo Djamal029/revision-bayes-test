@@ -8,7 +8,6 @@
     document.documentElement.innerHTML = '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lien expiré</title></head>' +
       '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f0c;color:#ecefe6;font:16px/1.6 system-ui,sans-serif">' +
       '<p style="max-width:40ch;padding:24px">' + MSG + '</p></body>';
-    try { localStorage.clear(); } catch (e) {}
   }
   function check() { if (Date.now() >= DL) expire(); }
   check();
