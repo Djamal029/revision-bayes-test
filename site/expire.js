@@ -1,7 +1,7 @@
-/* Le lien expire le 15 décembre à 17 h 14 (test) (heure de Paris). La page bascule seule à l'heure pile, sans rechargement. */
+/* Le lien expire le 15 décembre à 17 h 24 (test) (heure de Paris). La page bascule seule à l'heure pile, sans rechargement. */
 (function () {
-  var DL = Date.UTC(2026, 11, 15, 16, 14, 0);
-  var MSG = "Ce lien de révision a expiré le 15 décembre à 17 h 14 (test).";
+  var DL = Date.UTC(2026, 11, 15, 16, 24, 0);
+  var MSG = "Ce lien de révision a expiré le 15 décembre à 17 h 24 (test).";
   var done = false;
   function expire() {
     if (done) return; done = true;
