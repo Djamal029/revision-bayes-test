@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<script src="expire.js"></script>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions de cours · Statistique bayésienne</title>
+<link rel="stylesheet" href="katex/katex.min.css">
+<link rel="stylesheet" href="qcm.css">
+<style>
+.filt{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:26px 0 8px}
+.filt .lab{font:11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.score{font:12px/1.4 var(--mono);color:var(--muted);margin:8px 0 0}
+.score b{color:var(--ink);font-weight:500}
+.cq{border-top:1px solid var(--rule);padding:30px 0 28px}
+.cq:last-child{border-bottom:1px solid var(--rule)}
+.cq .meta{font:11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
+.cq .meta .st-ok{color:var(--ok)} .cq .meta .st-ko{color:var(--ko)}
+.cq h2{font:400 clamp(24px,3.2vw,32px)/1.18 var(--serif);margin:12px 0 16px;max-width:42ch}
+.cq textarea{width:100%;min-height:96px;resize:vertical;background:var(--bg-2);color:var(--ink);border:1px solid var(--rule-2);border-radius:2px;padding:12px 14px;font:15px/1.55 var(--sans)}
+.cq textarea::placeholder{color:var(--muted)}
+.cq .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.cq .ans{display:none;margin-top:22px;border-left:2px solid var(--accent);padding:2px 0 2px 18px}
+.cq.open .ans{display:block}
+.cq .ans h4,.cq .pts h4{font:11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.cq .ans p{margin:0 0 10px;max-width:72ch}
+.cq .pts{margin-top:16px}
+.cq .pts ul{margin:0;padding:0;list-style:none}
+.cq .pts li{padding:6px 0 6px 26px;position:relative;color:var(--ink-2);border-bottom:1px dashed var(--rule)}
+.cq .pts li::before{content:"";position:absolute;left:2px;top:12px;width:12px;height:12px;border:1px solid var(--rule-2)}
+.cq .pts li.on{color:var(--ink)} .cq .pts li.on::before{background:var(--accent);border-color:var(--accent)}
+.cq .pts li{cursor:pointer}
+.cq .self{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}
+.cq .self button[aria-pressed="true"].ok{background:var(--ok);color:var(--bg);border-color:var(--ok)}
+.cq .self button[aria-pressed="true"].ko{background:var(--ko);color:var(--bg);border-color:var(--ko)}
+.next{margin-top:46px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="crumbs"><a href="index.html">Bayésien</a> · partie 1 sur 2</div>
+  <h1>Questions de <em>cours</em></h1>
+  <p class="lede">Réponds en deux ou trois phrases, comme à l'évaluation, puis ouvre la réponse. Coche les points clés que tu avais, et classe la question « acquise » ou « à revoir ». Tout reste dans ce navigateur.</p>
+</div></header>
+<main class="wrap">
+  <div class="filt">
+    <span class="lab">Thème</span>
+    <div class="chips" id="themes"></div>
+  </div>
+  <div class="filt">
+    <span class="lab">Afficher</span>
+    <div class="chips">
+      <button class="chip" data-f="all" aria-pressed="true">Toutes</button>
+      <button class="chip" data-f="ko" aria-pressed="false">À revoir</button>
+      <button class="chip" data-f="new" aria-pressed="false">Pas encore faites</button>
+    </div>
+    <button class="btn ghost" id="openall" type="button">Tout ouvrir</button>
+  </div>
+  <p class="score" id="score"></p>
+  <div id="list"></div>
+  <div class="next">
+    <span class="score">Ensuite : la partie QCM, 45 questions.</span>
+    <a class="btn" href="bayes45.html">Passer au QCM</a>
+  </div>
+</main>
+<script src="katex/katex.min.js"></script>
+<script src="katex/contrib/auto-render.min.js"></script>
+<script src="cours-data.js"></script>
+<script>
+(function(){
+  "use strict";
+  var C = window.COURS, KEY = "cours:bayes-s12:";
+  function load(k,d){try{var v=localStorage.getItem(KEY+k);return v?JSON.parse(v):d;}catch(e){return d;}}
+  function save(k,v){try{localStorage.setItem(KEY+k,JSON.stringify(v));}catch(e){}}
+  var st = load("st", {}); // id -> {txt, keys:[], v:'ok'|'ko'}
+  var theme = "all", filt = "all";
+  var tl = function(id){ for (var i=0;i<C.themes.length;i++) if (C.themes[i].id===id) return C.themes[i].label; return id; };
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function math(el){ if (window.renderMathInElement) renderMathInElement(el,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false}); }
+
+  var th = document.getElementById("themes");
+  th.innerHTML = '<button class="chip" data-t="all" aria-pressed="true">Tous<span class="n">'+C.items.length+'</span></button>' +
+    C.themes.map(function(t){ var n=C.items.filter(function(i){return i.theme===t.id;}).length; return '<button class="chip" data-t="'+t.id+'" aria-pressed="false">'+esc(t.label)+'<span class="n">'+n+'</span></button>'; }).join("");
+
+  var list = document.getElementById("list");
+  list.innerHTML = C.items.map(function(it,k){
+    var s = st[it.id] || {};
+    return '<section class="cq" id="'+it.id+'" data-theme="'+it.theme+'">' +
+      '<div class="meta"><span>'+String(k+1).padStart(2,"0")+'</span><span>'+esc(tl(it.theme))+'</span><span class="stv"></span></div>' +
+      '<h2>'+it.q+'</h2>' +
+      '<textarea aria-label="Ta réponse" placeholder="Ta réponse en deux ou trois phrases…">'+esc(s.txt||"")+'</textarea>' +
+      '<div class="row"><button class="btn reveal" type="button">Voir la réponse</button></div>' +
+      '<div class="ans"><h4>Réponse attendue</h4>'+it.a+
+        '<div class="pts"><h4>Points clés (clique ceux que tu avais)</h4><ul>'+it.keys.map(function(x,j){return '<li data-j="'+j+'" role="checkbox" tabindex="0" aria-checked="false">'+x+'</li>';}).join("")+'</ul></div>' +
+        '<div class="self"><button class="btn ghost ok" data-v="ok" aria-pressed="false" type="button">Acquise</button><button class="btn ghost ko" data-v="ko" aria-pressed="false" type="button">À revoir</button></div>' +
+      '</div></section>';
+  }).join("");
+  math(list);
+
+  function paint(sec){
+    var s = st[sec.id] || {};
+    sec.querySelectorAll(".pts li").forEach(function(li){ var on=(s.pts||[]).indexOf(+li.dataset.j)>=0; li.classList.toggle("on",on); li.setAttribute("aria-checked",on); });
+    sec.querySelectorAll(".self button").forEach(function(b){ b.setAttribute("aria-pressed", s.v===b.dataset.v); });
+    var m = sec.querySelector(".stv"); m.className = "stv" + (s.v==="ok"?" st-ok":s.v==="ko"?" st-ko":"");
+    m.textContent = s.v==="ok"?"Acquise":s.v==="ko"?"À revoir":"";
+  }
+  function refresh(){
+    var ok=0,ko=0;
+    C.items.forEach(function(it){ var s=st[it.id]||{}; if(s.v==="ok")ok++; if(s.v==="ko")ko++;
+      var sec=document.getElementById(it.id);
+      var show=(theme==="all"||it.theme===theme)&&(filt==="all"||(filt==="ko"&&s.v==="ko")||(filt==="new"&&!s.v));
+      sec.classList.toggle("hide",!show); });
+    document.getElementById("score").innerHTML = '<b>'+ok+'</b> acquises · <b>'+ko+'</b> à revoir · <b>'+(C.items.length-ok-ko)+'</b> pas encore faites, sur '+C.items.length;
+  }
+  list.querySelectorAll(".cq").forEach(paint);
+
+  list.addEventListener("click", function(e){
+    var sec = e.target.closest(".cq"); if(!sec) return;
+    var s = st[sec.id] || (st[sec.id] = {});
+    if (e.target.closest(".reveal")) { sec.classList.toggle("open"); e.target.closest(".reveal").textContent = sec.classList.contains("open")?"Masquer la réponse":"Voir la réponse"; return; }
+    var li = e.target.closest(".pts li");
+    if (li) { s.pts = s.pts||[]; var j=+li.dataset.j, p=s.pts.indexOf(j); if(p>=0)s.pts.splice(p,1); else s.pts.push(j); save("st",st); paint(sec); return; }
+    var b = e.target.closest(".self button");
+    if (b) { s.v = (s.v===b.dataset.v)?undefined:b.dataset.v; save("st",st); paint(sec); refresh(); }
+  });
+  list.addEventListener("keydown", function(e){ var li=e.target.closest(".pts li"); if(li&&(e.key===" "||e.key==="Enter")){e.preventDefault();li.click();} });
+  var tmr; list.addEventListener("input", function(e){ var sec=e.target.closest(".cq"); if(!sec)return; (st[sec.id]=st[sec.id]||{}).txt=e.target.value; clearTimeout(tmr); tmr=setTimeout(function(){save("st",st);},300); });
+  th.addEventListener("click", function(e){ var b=e.target.closest(".chip"); if(!b)return; theme=b.dataset.t; th.querySelectorAll(".chip").forEach(function(c){c.setAttribute("aria-pressed",c===b);}); refresh(); });
+  document.querySelectorAll("[data-f]").forEach(function(b){ b.addEventListener("click",function(){ filt=b.dataset.f; document.querySelectorAll("[data-f]").forEach(function(c){c.setAttribute("aria-pressed",c===b);}); refresh(); }); });
+  var all=false; document.getElementById("openall").addEventListener("click", function(){ all=!all; this.textContent=all?"Tout fermer":"Tout ouvrir";
+    list.querySelectorAll(".cq").forEach(function(sec){ sec.classList.toggle("open",all); sec.querySelector(".reveal").textContent=all?"Masquer la réponse":"Voir la réponse"; }); });
+  refresh();
+})();
+</script>
+</body>
+</html>

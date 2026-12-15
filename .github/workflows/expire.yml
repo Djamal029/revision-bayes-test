@@ -1,0 +1,44 @@
+name: Expiration du lien
+# Remplace le site par une page "lien expire", puis passe le depot en prive si le secret ADMIN_TOKEN existe
+# (un depot prive sur un compte gratuit n'a plus de GitHub Pages). Une tache planifiee peut partir avec quelques minutes de retard ;
+# les pages se masquent de toute facon d'elles-memes a l'heure prevue (expire.js).
+on:
+  schedule:
+    - cron: "2 16 15 12 *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  expire:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - run: |
+          mkdir out
+          printf '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Lien expire</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f0c;color:#ecefe6;font:16px system-ui"><p>Ce lien de revision a expire.</p>' > out/index.html
+          cp out/index.html out/404.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+      - id: d
+        uses: actions/deploy-pages@v4
+  prive:
+    needs: expire
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Passer le depot en prive
+        env:
+          GH_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "Pas de secret ADMIN_TOKEN : depot laisse public."; exit 0; fi
+          gh repo edit "$GITHUB_REPOSITORY" --visibility private --accept-visibility-change-consequences
+          gh repo view "$GITHUB_REPOSITORY" --json visibility
